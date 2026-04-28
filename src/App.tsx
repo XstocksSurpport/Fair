@@ -1,11 +1,15 @@
-import { useCallback, useState } from 'react'
-import { BrowserProvider } from 'ethers'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { BrowserProvider, formatEther } from 'ethers'
 import type { Eip1193Provider } from 'ethers'
 import './App.css'
-import { useI18n } from './i18n/I18nContext.tsx'
-import { LOCALE_LIST, type Locale } from './i18n/locales'
-import { sendMintPayment, MINT_VALUE_ETH, NFT_TOTAL_SUPPLY } from './lib/mint'
-import { ETHEREUM_MAINNET_CHAIN_ID, ensureEthereumMainnet } from './lib/chain'
+import {
+  canMintWithContract,
+  getMintCost,
+  MINT_PRICE_BNB,
+  NFT_TOTAL_SUPPLY,
+  sendMintTransaction,
+} from './lib/mint'
+import { BSC_MAINNET_CHAIN_ID, ensureBscMainnet } from './lib/chain'
 import { useWallet } from './wallet/WalletContext'
 
 function getInjectedEthereum(): Eip1193Provider | null {
@@ -15,42 +19,16 @@ function getInjectedEthereum(): Eip1193Provider | null {
   )
 }
 
-const TICKER_KEYS = [
-  'ticker0',
-  'ticker1',
-  'ticker2',
-  'ticker3',
-  'ticker4',
-  'ticker5',
-] as const
+const INITIAL_PROGRESS = 33.21
+const PROGRESS_INCREMENT = 0.01
+const PROGRESS_INTERVAL_MS = 5 * 60 * 1000
+const MAX_MINT_PER_TX = 10
 
 function shortAddr(a: string) {
   return `${a.slice(0, 6)}…${a.slice(-4)}`
 }
 
-function LangSelect() {
-  const { locale, setLocale, t } = useI18n()
-  return (
-    <label className="lang-select">
-      <span className="sr-only">{t('uiLanguage')}</span>
-      <select
-        className="lang-select-input"
-        value={locale}
-        onChange={(e) => setLocale(e.target.value as Locale)}
-        aria-label={t('uiLanguage')}
-      >
-        {LOCALE_LIST.map(({ code, label }) => (
-          <option key={code} value={code}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
-
 export default function App() {
-  const { t, dir } = useI18n()
   const {
     address,
     chainId,
@@ -61,21 +39,35 @@ export default function App() {
   } = useWallet()
 
   const [minting, setMinting] = useState(false)
+  const [quantity, setQuantity] = useState(1)
+  const [progress, setProgress] = useState(INITIAL_PROGRESS)
   const [mintMsg, setMintMsg] = useState<string | null>(null)
   const [mintErr, setMintErr] = useState<string | null>(null)
 
-  const onMainnet = chainId === ETHEREUM_MAINNET_CHAIN_ID
+  const onTargetChain = chainId === BSC_MAINNET_CHAIN_ID
+  const mintCost = useMemo(() => getMintCost(quantity), [quantity])
 
   const displayWalletError =
     walletError === 'NO_WALLET_EXTENSION'
-      ? t('errorWalletNoBrowser')
+      ? '未检测到 EVM 钱包扩展，请安装 MetaMask / OKX Wallet / Rabby 等钱包。'
       : walletError
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setProgress((prev) => Math.min(100, Number((prev + PROGRESS_INCREMENT).toFixed(2))))
+    }, PROGRESS_INTERVAL_MS)
+    return () => window.clearInterval(id)
+  }, [])
 
   const mint = useCallback(async () => {
     setMintMsg(null)
     setMintErr(null)
     if (!hasMetaMask) {
-      setMintErr(t('errorWalletNoBrowser'))
+      setMintErr('请先安装并启用 EVM 钱包扩展。')
+      return
+    }
+    if (!canMintWithContract()) {
+      setMintErr('请先在环境变量配置 VITE_MINT_CONTRACT_ADDRESS，再进行链上 Mint。')
       return
     }
     setMinting(true)
@@ -85,33 +77,33 @@ export default function App() {
       }
       const eth = getInjectedEthereum()
       if (!eth) {
-        setMintErr(t('errorConnect'))
+        setMintErr('钱包连接失败，请重试。')
         return
       }
       const accounts = (await eth.request({
         method: 'eth_accounts',
       })) as string[]
       if (!accounts || accounts.length === 0) {
-        setMintErr(t('errorConnect'))
+        setMintErr('请先授权钱包账户。')
         return
       }
-      await ensureEthereumMainnet(eth)
+      await ensureBscMainnet(eth)
       const b = new BrowserProvider(eth)
       const signer = await b.getSigner()
-      const tx = await sendMintPayment(signer)
-      setMintMsg(t('txSent', { eth: MINT_VALUE_ETH, hash: tx.hash }))
+      const tx = await sendMintTransaction(signer, quantity)
+      setMintMsg(`交易已发送：${tx.hash}`)
       await tx.wait()
-      setMintMsg(t('mintSuccessLocked', { hash: tx.hash }))
+      setMintMsg(`Mint 成功，已上链确认。Tx: ${tx.hash}`)
     } catch (e) {
       setMintMsg(null)
       setMintErr(e instanceof Error ? e.message : String(e))
     } finally {
       setMinting(false)
     }
-  }, [address, connect, hasMetaMask, t])
+  }, [address, connect, hasMetaMask, quantity])
 
   return (
-    <div className="shell" dir={dir}>
+    <div className="shell">
       <div className="shell-deco" aria-hidden>
         <div className="shell-deco-abstract" />
         <div className="shell-deco-abstract shell-deco-abstract--b" />
@@ -121,8 +113,15 @@ export default function App() {
       <div className="ticker" aria-hidden>
         <div className="ticker-track">
           {[
-            ...TICKER_KEYS.map((k) => t(k)),
-            ...TICKER_KEYS.map((k) => t(k)),
+            'FAIR NFT MINT LIVE',
+            'BSC MAINNET ONLY',
+            'HOLD NFT, SHARE FAIR FEES',
+            'MAX SUPPLY 1000',
+            'PRICE 0.2 BNB EACH',
+            'AUTO CHAIN SWITCH',
+            'FAIR NFT MINT LIVE',
+            'BSC MAINNET ONLY',
+            'HOLD NFT, SHARE FAIR FEES',
           ].map((text, i) => (
             <span key={i} className="ticker-item">
               {text}
@@ -133,26 +132,20 @@ export default function App() {
 
       <header className="header">
         <a href="/" className="brand">
-          <img
-            src="/logo.png"
-            alt={t('logoAlt')}
-            className="brand-logo"
-            width={220}
-            height={48}
-          />
+          <span className="brand-word">FAIR NFT</span>
         </a>
         <div className="header-right">
-          {!hasMetaMask && <span className="hint">{t('noWallet')}</span>}
+          {!hasMetaMask && <span className="hint">请安装 EVM 钱包扩展</span>}
           {address ? (
             <div
               className="wallet-capsule"
-              data-mainnet={onMainnet ? 'true' : 'false'}
-              title={onMainnet ? t('walletHintMainnet') : t('walletHintWrong')}
+              data-mainnet={onTargetChain ? 'true' : 'false'}
+              title={onTargetChain ? '已连接 BSC 主网' : '当前链不正确，Mint 时将自动切换'}
             >
               <span className="wallet-capsule-edge" aria-hidden />
               <span className="wallet-capsule-inner">
                 <span className="wallet-capsule-badge">
-                  {onMainnet ? 'ETH' : '!'}
+                  {onTargetChain ? 'BSC' : '!'}
                 </span>
                 <span className="mono wallet-capsule-addr">
                   {shortAddr(address)}
@@ -166,9 +159,8 @@ export default function App() {
             disabled={connecting}
             onClick={() => void connect()}
           >
-            {address ? t('reconnect') : t('connect')}
+            {address ? '重连钱包' : '连接钱包'}
           </button>
-          <LangSelect />
         </div>
       </header>
 
@@ -196,20 +188,58 @@ export default function App() {
           <div className="hero-content">
             <section className="intro intro-cyberflow" aria-labelledby="about-heading">
               <div className="intro-watermark" aria-hidden>
-                <img src="/logo.png" alt="" width={320} height={64} />
+                <span className="brand-word">FAIR NFT</span>
               </div>
               <h2 id="about-heading" className="intro-title text-gradient">
-                {t('aboutTitle')}
+                FAIR Dividend NFT
               </h2>
-              <p className="intro-lede text-gradient-muted">{t('aboutP1')}</p>
-              <p>{t('aboutP2')}</p>
-              <p className="intro-footnote">{t('aboutP3', { count: String(NFT_TOTAL_SUPPLY) })}</p>
+              <p className="intro-lede text-gradient-muted">
+                持有 FAIR NFT，可按周期享受 FAIR 代币交易分红。
+              </p>
+              <p>
+                平台会将 FAIR 生态交易手续费的一部分回流到分红池，并根据钱包中 NFT 持有份额进行结算。
+                持有越久、参与越深，分红权重越高。
+              </p>
+              <p className="intro-footnote">
+                总量 {NFT_TOTAL_SUPPLY} 张，铸造完成后不再增发。分红机制以官方公告和治理提案为准。
+              </p>
             </section>
 
             <div className="mint-dock mint-dock--air">
               <div className="mint-block">
                 <p className="mint-headline text-gradient-sm">
-                  {t('mintLockDesc', { eth: MINT_VALUE_ETH })}
+                  单价 {MINT_PRICE_BNB} BNB / 张，支持一次最多 {MAX_MINT_PER_TX} 张
+                </p>
+                <div className="mint-stats">
+                  <div className="mint-stat-item">
+                    <span>总量</span>
+                    <strong>{NFT_TOTAL_SUPPLY}</strong>
+                  </div>
+                  <div className="mint-stat-item">
+                    <span>Mint 进度</span>
+                    <strong>{progress.toFixed(2)}%</strong>
+                  </div>
+                </div>
+                <div className="progress-wrap" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}>
+                  <div className="progress-fill" style={{ width: `${progress}%` }} />
+                </div>
+                <div className="mint-qty-row">
+                  <label htmlFor="mint-qty">Mint 数量</label>
+                  <input
+                    id="mint-qty"
+                    type="number"
+                    min={1}
+                    max={MAX_MINT_PER_TX}
+                    value={quantity}
+                    onChange={(e) => {
+                      const next = Number(e.target.value)
+                      if (Number.isNaN(next)) return
+                      setQuantity(Math.max(1, Math.min(MAX_MINT_PER_TX, Math.trunc(next))))
+                    }}
+                  />
+                </div>
+                <p className="mint-meta">
+                  本次需支付 <strong>{formatEther(mintCost)} BNB</strong>
                 </p>
                 <div className="btn-clip-outer">
                   <button
@@ -218,7 +248,7 @@ export default function App() {
                     disabled={minting || !hasMetaMask}
                     onClick={() => void mint()}
                   >
-                    {minting ? t('minting') : t('mintLockCta')}
+                    {minting ? 'Mint 进行中…' : 'Mint Now'}
                   </button>
                 </div>
                 {mintMsg ? <p className="banner ok">{mintMsg}</p> : null}
@@ -231,35 +261,32 @@ export default function App() {
 
       <footer className="site-footer" aria-labelledby="footer-heading">
         <h2 id="footer-heading" className="footer-title">
-          {t('footerTitle')}
+          FAIR ECOSYSTEM
         </h2>
-        <nav
-          className="footer-links"
-          aria-label={t('footerTitle')}
-        >
+        <nav className="footer-links" aria-label="FAIR ECOSYSTEM">
           <a
             className="footer-link"
-            href="https://x.com/hushmic"
+            href="https://x.com/buzhidaoqishala"
             target="_blank"
             rel="noopener noreferrer"
           >
-            {t('footerX')}
+            X
           </a>
           <a
             className="footer-link"
-            href="https://t.me/ProjectHushmic"
+            href="https://t.me/SurvivorsDAO"
             target="_blank"
             rel="noopener noreferrer"
           >
-            {t('footerTg')}
+            Telegram
           </a>
           <a
             className="footer-link"
-            href="https://discord.com/invite/EbKa5yXsu4"
+            href="https://bscscan.com"
             target="_blank"
             rel="noopener noreferrer"
           >
-            {t('footerDc')}
+            BscScan
           </a>
         </nav>
       </footer>

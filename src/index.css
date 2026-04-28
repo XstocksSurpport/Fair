@@ -9,14 +9,14 @@
 
 :root {
   --logo-bg: #000000;
-  --logo-surface: #0c0c0f;
+  --logo-surface: #0f0d08;
   --logo-white: #ffffff;
-  --logo-fg: #e8e6ef;
-  --logo-fg-dim: #8f8c9a;
-  --logo-purple: #6b00ff;
-  --logo-purple-mid: #4b00d1;
-  --logo-purple-bright: #8a45ff;
-  --logo-purple-glow: rgba(96, 0, 255, 0.45);
+  --logo-fg: #f5e8be;
+  --logo-fg-dim: #b9a980;
+  --logo-purple: #f2c84b;
+  --logo-purple-mid: #d8a72f;
+  --logo-purple-bright: #ffe07b;
+  --logo-purple-glow: rgba(255, 204, 79, 0.35);
   /* 像素感高光 / 阴侧（块面描边用） */
   --px-light: rgba(255, 255, 255, 0.14);
   --px-shade: rgba(0, 0, 0, 0.45);
@@ -27,9 +27,9 @@
   --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
   /* 像素 + 抽象背景层用 */
   --px-cell: 4px;
-  --abs-violet: rgba(120, 40, 255, 0.12);
-  --abs-cyan: rgba(0, 255, 220, 0.08);
-  --abs-mag: rgba(255, 0, 200, 0.07);
+  --abs-violet: rgba(235, 184, 66, 0.16);
+  --abs-cyan: rgba(255, 214, 106, 0.1);
+  --abs-mag: rgba(207, 150, 44, 0.09);
 }
 
 html {

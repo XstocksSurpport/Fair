@@ -1,23 +1,23 @@
 import type { Eip1193Provider } from 'ethers'
 
-export const ETHEREUM_MAINNET_CHAIN_ID = '0x1'
-export const ETHEREUM_MAINNET_NAME = 'Ethereum 主网'
+export const BSC_MAINNET_CHAIN_ID = '0x38'
+export const BSC_MAINNET_NAME = 'BNB Smart Chain'
 
-const DEFAULT_MAINNET_RPC = 'https://eth.llamarpc.com'
+const DEFAULT_BSC_RPC = 'https://bsc-dataseed.binance.org'
 
 /**
- * 确保钱包已切到以太坊主网；若未添加该网络则先添加再切换
+ * 确保钱包已切到 BSC 主网；若未添加该网络则先添加再切换
  */
-export async function ensureEthereumMainnet(
+export async function ensureBscMainnet(
   ethereum: Eip1193Provider
 ): Promise<void> {
   const id = await ethereum.request({ method: 'eth_chainId' })
-  if (id === ETHEREUM_MAINNET_CHAIN_ID) return
-  const rpc = import.meta.env.VITE_ETH_RPC_URL || DEFAULT_MAINNET_RPC
+  if (id === BSC_MAINNET_CHAIN_ID) return
+  const rpc = import.meta.env.VITE_BSC_RPC_URL || DEFAULT_BSC_RPC
   try {
     await ethereum.request({
       method: 'wallet_switchEthereumChain',
-      params: [{ chainId: ETHEREUM_MAINNET_CHAIN_ID }],
+      params: [{ chainId: BSC_MAINNET_CHAIN_ID }],
     })
   } catch (err) {
     const code = (err as { code?: number }).code
@@ -26,15 +26,15 @@ export async function ensureEthereumMainnet(
         method: 'wallet_addEthereumChain',
         params: [
           {
-            chainId: ETHEREUM_MAINNET_CHAIN_ID,
-            chainName: 'Ethereum Mainnet',
+            chainId: BSC_MAINNET_CHAIN_ID,
+            chainName: 'BNB Smart Chain',
             nativeCurrency: {
-              name: 'Ether',
-              symbol: 'ETH',
+              name: 'BNB',
+              symbol: 'BNB',
               decimals: 18,
             },
             rpcUrls: [rpc],
-            blockExplorerUrls: ['https://etherscan.io'],
+            blockExplorerUrls: ['https://bscscan.com'],
           },
         ],
       })

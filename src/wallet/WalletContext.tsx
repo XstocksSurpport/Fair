@@ -9,7 +9,7 @@ import {
 import type { ReactNode } from 'react'
 import { BrowserProvider } from 'ethers'
 import type { Eip1193Provider } from 'ethers'
-import { ensureEthereumMainnet } from '../lib/chain'
+import { ensureBscMainnet } from '../lib/chain'
 
 type WalletState = {
   address: string | null
@@ -77,7 +77,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         method: 'eth_accounts',
       })) as string[]
       if (accounts.length > 0) {
-        await ensureEthereumMainnet(eth)
+        await ensureBscMainnet(eth)
       }
       await syncFromEip(eth)
     } catch {
@@ -122,7 +122,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setConnecting(true)
     try {
       await eth.request({ method: 'eth_requestAccounts' })
-      await ensureEthereumMainnet(eth)
+      await ensureBscMainnet(eth)
       await syncFromEip(eth)
     } catch (e) {
       setError(shortError(e))
