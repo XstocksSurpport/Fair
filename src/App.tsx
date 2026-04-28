@@ -14,8 +14,26 @@ import { useWallet } from './wallet/WalletContext'
 
 function getInjectedEthereum(): Eip1193Provider | null {
   if (typeof window === 'undefined') return null
+  const w = window as {
+    ethereum?: (Eip1193Provider & { providers?: Eip1193Provider[] }) | undefined
+    okxwallet?: Eip1193Provider | undefined
+    coinbaseWalletExtension?: Eip1193Provider | undefined
+    trustwallet?: Eip1193Provider | undefined
+    rabby?: Eip1193Provider | undefined
+    binanceChain?: Eip1193Provider | undefined
+  }
+  if (w.ethereum) {
+    const providers = w.ethereum.providers
+    if (Array.isArray(providers) && providers.length > 0) return providers[0] ?? w.ethereum
+    return w.ethereum
+  }
   return (
-    (window as { ethereum?: Eip1193Provider | undefined }).ethereum ?? null
+    w.okxwallet ??
+    w.coinbaseWalletExtension ??
+    w.trustwallet ??
+    w.rabby ??
+    w.binanceChain ??
+    null
   )
 }
 
@@ -33,6 +51,7 @@ export default function App() {
     address,
     chainId,
     connect,
+    disconnect,
     connecting,
     error: walletError,
     hasMetaMask,
@@ -49,7 +68,7 @@ export default function App() {
 
   const displayWalletError =
     walletError === 'NO_WALLET_EXTENSION'
-      ? '未检测到 EVM 钱包扩展，请安装 MetaMask / OKX Wallet / Rabby 等钱包。'
+      ? '未检测到钱包：手机请用 MetaMask/OKX/Trust Wallet 的 DApp 浏览器打开本站。'
       : walletError
 
   useEffect(() => {
@@ -62,10 +81,6 @@ export default function App() {
   const mint = useCallback(async () => {
     setMintMsg(null)
     setMintErr(null)
-    if (!hasMetaMask) {
-      setMintErr('请先安装并启用 EVM 钱包扩展。')
-      return
-    }
     if (!canMintWithContract()) {
       setMintErr('请先在环境变量配置 VITE_MINT_CONTRACT_ADDRESS，再进行链上 Mint。')
       return
@@ -135,7 +150,7 @@ export default function App() {
           <span className="brand-word">FAIR NFT</span>
         </a>
         <div className="header-right">
-          {!hasMetaMask && <span className="hint">请安装 EVM 钱包扩展</span>}
+          {!hasMetaMask && <span className="hint">手机请在钱包内置 DApp 浏览器打开</span>}
           {address ? (
             <div
               className="wallet-capsule"
@@ -153,14 +168,34 @@ export default function App() {
               </span>
             </div>
           ) : null}
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={connecting}
-            onClick={() => void connect()}
-          >
-            {address ? '重连钱包' : '连接钱包'}
-          </button>
+          {address ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={disconnect}
+              >
+                断开
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                disabled={connecting}
+                onClick={() => void connect()}
+              >
+                重连钱包
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-outline"
+              disabled={connecting}
+              onClick={() => void connect()}
+            >
+              连接钱包
+            </button>
+          )}
         </div>
       </header>
 
@@ -245,7 +280,7 @@ export default function App() {
                   <button
                     type="button"
                     className="btn btn-mint btn-mint-cut"
-                    disabled={minting || !hasMetaMask}
+                    disabled={minting}
                     onClick={() => void mint()}
                   >
                     {minting ? 'Mint 进行中…' : 'Mint Now'}
